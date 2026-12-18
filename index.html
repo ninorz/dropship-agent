@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dropship-agent</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262b36; --text:#e7e9ee; --mute:#8b93a7; --acc:#7c5cff; --ok:#2fbf71; --warn:#e5a50a; --bad:#e5484d; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:2; }
+  header h1 { font-size:16px; margin:0 12px 0 0; }
+  .task { display:flex; align-items:center; gap:8px; color:var(--mute); margin-left:auto; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--line); }
+  .busy .dot { background:var(--acc); animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .layout { display:grid; grid-template-columns:240px 1fr; min-height:calc(100vh - 53px); }
+  aside { border-right:1px solid var(--line); padding:12px; }
+  main { padding:20px; display:flex; flex-direction:column; gap:20px; min-width:0; }
+  .prod { display:flex; gap:10px; align-items:center; padding:8px; border-radius:8px; cursor:pointer; }
+  .prod:hover, .prod.on { background:var(--panel); }
+  .prod img, .prod .ph { width:40px; height:40px; border-radius:6px; object-fit:cover; background:var(--line); flex:none; }
+  .prod small { color:var(--mute); display:block; }
+  section.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  label { display:flex; flex-direction:column; gap:4px; color:var(--mute); font-size:12px; flex:1; min-width:160px; }
+  input, textarea, select { background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:inherit; width:100%; }
+  textarea { resize:vertical; min-height:60px; }
+  input:focus, textarea:focus, button:focus-visible { outline:2px solid var(--acc); outline-offset:1px; }
+  button { background:var(--line); color:var(--text); border:0; border-radius:8px; padding:8px 14px; font:inherit; cursor:pointer; }
+  button:hover { filter:brightness(1.2); }
+  button.primary { background:var(--acc); font-weight:600; }
+  button.danger { background:transparent; color:var(--bad); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .editor { display:grid; grid-template-columns:220px 1fr; gap:16px; }
+  .drop { border:2px dashed var(--line); border-radius:12px; aspect-ratio:2/3; display:flex; align-items:center; justify-content:center; text-align:center; color:var(--mute); cursor:pointer; overflow:hidden; padding:8px; }
+  .drop.over { border-color:var(--acc); }
+  .drop img { width:100%; height:100%; object-fit:contain; }
+  .fields { display:flex; flex-direction:column; gap:12px; }
+  details summary { cursor:pointer; color:var(--mute); }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+  .tabs button { padding:4px 10px; font-size:12px; }
+  .tabs button.on { background:var(--acc); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:14px; }
+  .clip { background:var(--bg); border:1px solid var(--line); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+  .clip video, .clip .wait { width:100%; aspect-ratio:9/16; background:#000; display:block; }
+  .clip .wait { display:flex; align-items:center; justify-content:center; padding:14px; color:var(--mute); font-size:12px; overflow:auto; }
+  .clip .body { padding:10px; display:flex; flex-direction:column; gap:8px; }
+  .badge { font-size:11px; padding:2px 8px; border-radius:99px; background:var(--line); align-self:flex-start; }
+  .s-ready { background:var(--ok); color:#000; } .s-review { background:#e0b341; color:#000; } .s-rejected, .s-failed { background:var(--bad); }
+  .s-rendering, .s-planned { background:var(--warn); color:#000; } .s-posted { background:var(--acc); }
+  .note { color:var(--mute); font-size:12px; }
+  .btns { display:flex; gap:6px; flex-wrap:wrap; }
+  .btns button { padding:6px 10px; font-size:12px; }
+  pre#log { background:#000; color:#b8c0d4; border-radius:8px; padding:10px; max-height:260px; overflow:auto; font-size:12px; margin:0; white-space:pre-wrap; }
+  .toast { position:fixed; bottom:20px; right:20px; background:var(--bad); padding:10px 14px; border-radius:8px; display:none; max-width:420px; }
+  .muted { color:var(--mute); }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:20px 24px; width:min(680px, 94vw); max-height:90vh; }
+  dialog::backdrop { background:rgba(0,0,0,.6); }
+  .dhead { display:flex; justify-content:space-between; align-items:center; }
+  .steps { padding-left:22px; display:flex; flex-direction:column; gap:16px; }
+  .steps li p { margin:4px 0 8px; color:var(--mute); }
+  .steps li.done > b::after { content:"  ✓ done"; color:var(--ok); font-weight:400; }
+  .uri { background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; flex:1; user-select:all; word-break:break-all; }
+  @media (max-width: 800px) { .layout, .editor { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header id="hdr">
+  <h1>dropship-agent</h1>
+  <button onclick="run('render')" title="Send every planned clip to Kaggle">Render planned</button>
+  <button onclick="run('dry')" title="Show what would be posted now">Post (dry run)</button>
+  <button onclick="run('post')" title="Post every clip whose slot is due">Post due now</button>
+  <div class="task"><span class="dot"></span><span id="taskName">idle</span></div>
+</header>
+<div class="layout">
+  <aside>
+    <button class="primary" style="width:100%;margin-bottom:10px" onclick="select(null)">+ New product</button>
+    <div id="prods"></div>
+    <div style="margin-top:20px">
+      <h2>Instagram accounts</h2>
+      <div id="igList"></div>
+      <a href="/auth/start" id="igConnect"><button class="primary" style="width:100%;margin-top:8px">Connect Instagram accounts</button></a>
+      <button id="igSetupBtn" style="width:100%;margin-top:8px" onclick="openSetup()">Instagram setup guide</button>
+    </div>
+    <div id="kaggleBox" style="margin-top:16px"></div>
+    <div id="quotaBox" style="margin-top:6px;font-size:12px" aria-live="polite"></div>
+    <div id="claudeBox" style="margin-top:16px"></div>
+  </aside>
+  <main>
+    <section class="card">
+      <h2 id="edTitle">New product</h2>
+      <div class="editor">
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload product photo">Drop the product photo here<br>or click (JPG / PNG)</div>
+        <input type="file" id="file" accept="image/jpeg,image/png" hidden>
+        <div class="fields">
+          <label>Product name (folder, e.g. desk-lamp)<input id="name" placeholder="desk-lamp"></label>
+          <label>Notes for Claude: price, audience, selling points<textarea id="notes" placeholder="€29, for remote workers, dimmable, USB-C, ships in 7 days"></textarea></label>
+          <details>
+            <summary>Instagram account for this product</summary>
+            <div class="row" style="margin-top:10px">
+              <label>Instagram account<select id="igId"></select></label>
+              <label>Post times (24h, comma)<input id="times" placeholder="12:00, 19:00"></label>
+              <label style="flex:0 0 130px">Max posts / 24 h<input id="perDay" type="number" min="1" max="25" placeholder="3"></label>
+            </div>
+            <label style="margin-top:10px">Caption suffix<input id="suffix" placeholder="\n\nAI-generated video"></label>
+          </details>
+          <div class="row">
+            <label style="flex:0 0 120px">Videos to make<input id="n" type="number" min="1" max="50" value="10"></label>
+            <button class="primary" onclick="auto()">Auto-generate videos from photo</button>
+            <button onclick="saveOnly()">Save</button>
+            <button onclick="auto('plan')" title="Only let Claude write the prompts; render later">Write prompts only</button>
+          </div>
+          <p class="muted" style="margin:0">Auto = Claude looks at the photo and writes the video prompts, hooks and captions, then Kaggle renders them (image-to-video), then you approve each clip (it becomes a Reel) or mark it not approved.</p>
+        </div>
+      </div>
+    </section>
+    <section class="card" id="clipsCard" hidden>
+      <h2>Clips</h2>
+      <div class="tabs" id="tabs"></div>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="card">
+      <h2>Activity</h2>
+      <pre id="log"></pre>
+    </section>
+  </main>
+</div>
+<dialog id="setup" aria-labelledby="setupTitle">
+  <div class="dhead"><h2 id="setupTitle">Connect Instagram in 5 steps</h2><button onclick="$('setup').close()" aria-label="Close">✕</button></div>
+  <ol class="steps">
+    <li id="st1"><b>Prepare each Instagram account</b> (in the Instagram app, once per account)
+      <p>Settings → <i>Account type and tools</i> → <i>Switch to professional account</i> → <b>Business</b>.
+         Then connect it to a <b>Facebook Page</b> (Instagram offers this while switching; one Page per account is fine).</p></li>
+    <li id="st2"><b>Create a free Meta app</b>
+      <p>Log in with the Facebook account that manages those Pages. Use case: <i>Other</i>, app type: <b>Business</b>.
+         Any name works (e.g. "my-reels-poster").</p>
+      <a href="https://developers.facebook.com/apps/creation/" target="_blank" rel="noopener"><button>Open Meta: create app ↗</button></a></li>
+    <li id="st3"><b>Paste the app's ID and secret</b>
+      <p>In your app: <i>App settings → Basic</i>. Copy <b>App ID</b> and <b>App secret</b> (click <i>Show</i>).</p>
+      <a id="lnkBasic" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener"><button>Open Meta: app settings ↗</button></a>
+      <div class="row" style="margin-top:10px">
+        <label>App ID<input id="appId" autocomplete="off" inputmode="numeric" placeholder="1234567890123456"></label>
+        <label>App secret<input id="appSecret" type="password" autocomplete="off" placeholder="32 letters/numbers"></label>
+      </div>
+      <button class="primary" style="margin-top:8px" onclick="saveApp()">Check &amp; save</button>
+      <span id="appStatus" class="muted" style="margin-left:8px"></span></li>
+    <li id="st4"><b>Allow this app to log you in</b>
+      <p>In your app add the product <b>Facebook Login</b> (<i>Add product</i> / <i>Use cases</i>), open its <b>Settings</b>
+         and paste this into <b>Valid OAuth Redirect URIs</b>, then <i>Save changes</i>:</p>
+      <div class="row" style="align-items:center"><code id="igRedirect" class="uri"></code><button onclick="copyRedirect(this)">Copy</button></div>
+      <a id="lnkLogin" href="https://developers.facebook.com/apps/" target="_blank" rel="noopener"><button style="margin-top:8px">Open Meta: Facebook Login settings ↗</button></a>
+      <details style="margin-top:8px"><summary>Meta only offers "Facebook Login for Business"?</summary>
+        <p>Then create a <i>configuration</i> there (user access token, permissions: instagram_basic,
+           instagram_content_publish, pages_show_list, pages_read_engagement, business_management) and paste its id:</p>
+        <label>Configuration id<input id="configId" autocomplete="off"></label>
+        <button style="margin-top:6px" onclick="saveApp()">Save</button>
+      </details></li>
+    <li id="st5"><b>Connect</b>
+      <p>Log in with Facebook and tick <b>every</b> Page and Instagram account you want to post to.
+         You come back here and the accounts appear in the sidebar.</p>
+      <a href="/auth/start"><button class="primary" id="connectBtn">Connect Instagram accounts</button></a>
+      <span id="connStatus" class="muted" style="margin-left:8px"></span></li>
+  </ol>
+  <p class="muted" style="font-size:12px">Safe posting: only Meta's official API is used. Each account gets at most
+     <i>Max posts / 24 h</i> (default 3), posts go out a few random minutes after the slot, Instagram's own 24 h
+     publishing limit is checked first, and on a rate-limit, block or expired-login error the account pauses
+     instead of retrying. Use <i>Test connection</i> in the sidebar any time; it posts nothing.</p>
+  <p class="muted" style="font-size:12px">The app can stay in development mode: you are its admin, so your own accounts work
+     without Meta's app review. Secret and tokens are stored only in <code>secrets.json</code> on this PC.</p>
+</dialog>
+<div class="toast" id="toast" role="alert"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const file = p => "/file?p=" + encodeURIComponent(p);
+let S = null, cur = null, photo = null, filter = "all", lastGrid = "";
+
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 6000); }
+async function api(path, body, raw) {
+  const r = await fetch(path, { method: "POST", body: raw ? body : JSON.stringify(body || {}), headers: raw ? { "Content-Type": body.type } : {} });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+async function refresh() {
+  try { S = await (await fetch("/api/state")).json(); } catch { return; }
+  const busy = !!S.task.name;
+  $("hdr").classList.toggle("busy", busy);
+  $("taskName").textContent = busy ? `${S.task.name} · ${Math.round((Date.now() / 1000 - S.task.started) / 60)} min` : "idle";
+  const log = $("log"), atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+  log.textContent = S.log.join("\n") || "Nothing yet.";
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  const counts = {};
+  S.jobs.forEach(j => { counts[j.product] ??= {}; counts[j.product][j.status] = (counts[j.product][j.status] || 0) + 1; });
+  $("prods").innerHTML = S.products.map(p => {
+    const c = counts[p.name] || {};
+    return `<div class="prod ${p.name === cur ? "on" : ""}" onclick="select('${esc(p.name)}')">
+      ${p.photo ? `<img src="${file(p.photo)}" alt="">` : `<div class="ph"></div>`}
+      <div><b>${esc(p.name)}</b><small>${c.ready || 0} ready · ${c.posted || 0} posted · ${(c.planned || 0) + (c.rendering || 0)} queued</small></div></div>`;
+  }).join("") || `<p class="muted">No products yet.</p>`;
+  const k = S.config.kaggle_username;
+  let kag = !k || k === "YOUR_KAGGLE_USERNAME"
+    ? `<label>Kaggle username (needed to render)<input id="kag"></label><button style="margin-top:6px" onclick="saveKaggle()">Save</button>`
+    : `<small class="muted">Kaggle: ${esc(k)} · <a href="#" style="color:var(--acc)" onclick="editKaggle();return false">change</a></small>`;
+  const ks = S.kaggle;
+  kag += !ks ? `<div><small class="muted">Kaggle login: checking…</small></div>`
+    : ks.ok ? `<div><small style="color:var(--ok)">✓ Kaggle CLI logged in as ${esc(ks.username)}</small>${ks.warn ? `<br><small style="color:var(--warn)">${esc(ks.warn)}</small>` : ""}</div>`
+    : `<div style="background:var(--warn);color:#000;border-radius:8px;padding:8px;margin-top:6px;font-size:12px"><b>${esc(ks.problem)}</b><br>${esc(ks.fix)}</div>`;
+  kag += `<small class="muted">GPU + internet need a phone-verified account. <a href="#" style="color:var(--acc)" onclick="checkKaggle();return false">Check again</a></small>`;
+  if (kag !== lastKag && !editingKag) { lastKag = kag; $("kaggleBox").innerHTML = kag; }  // rebuilding would wipe typing
+  const q = S.quota, when = t => new Date(t * 1000).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  $("quotaBox").innerHTML = q.paused_until
+    ? `<div style="background:var(--warn);color:#000;border-radius:8px;padding:8px">Rendering paused: ${esc(q.pause_reason)}.
+       Resumes ${when(q.paused_until)}. <button style="margin-top:6px" onclick="resumeKaggle()">Resume now</button></div>`
+    : `<span class="muted">GPU: ~${q.hours_left} h left this week (resets ${when(q.resets_at)}) · ${esc(q.mode)}${q.clips_per_hour ? ` · ~${q.clips_per_hour} clips/h` : ""}</span>`;
+  const cl = S.claude.set
+    ? `<small class="muted">AI: ${esc(S.claude.model)}, key saved${S.claude.ends ? ` (…${esc(S.claude.ends)})` : ""} · <a href="#" style="color:var(--acc)" onclick="editClaude();return false">change</a></small>`
+    : claudeForm("AI API key (runs the model)");
+  if (cl !== lastClaude && !editingClaude) { lastClaude = cl; $("claudeBox").innerHTML = cl; }
+  const ig = S.ig;
+  $("igRedirect").textContent = ig.redirect;
+  $("igConnect").hidden = !ig.app_set;
+  $("igSetupBtn").textContent = ig.accounts.length ? "Instagram setup guide" : "Set up Instagram (5 steps)";
+  if (ig.app_id) {  // deep links into the user's own app once its id is known
+    $("lnkBasic").href = `https://developers.facebook.com/apps/${encodeURIComponent(ig.app_id)}/settings/basic/`;
+    $("lnkLogin").href = `https://developers.facebook.com/apps/${encodeURIComponent(ig.app_id)}/fb-login/settings/`;
+  }
+  $("st3").classList.toggle("done", ig.app_set);
+  $("appStatus").textContent = ig.app_set ? `✓ app ${ig.app_id} saved and checked` : "";
+  $("st5").classList.toggle("done", ig.accounts.length > 0);
+  $("connStatus").textContent = ig.accounts.length ? `✓ ${ig.accounts.length} connected` : "";
+  $("connectBtn").disabled = !ig.app_set;
+  $("igList").innerHTML = ig.accounts.map(x => {
+    const h = x.health;
+    if (!h && !tested.has(x.id)) testIG(x.id);  // newly connected: check once
+    const st = !h ? `<small class="muted">checking…</small>`
+      : h.hold ? `<small style="color:var(--warn)">${esc(h.hold)}</small>`
+      : h.ok ? `<small style="color:var(--ok)">✓ ok · ${esc(h.quota)}</small>${h.warn ? `<small style="color:var(--warn)">${esc(h.warn)}</small>` : ""}`
+      : `<small style="color:var(--bad)">${esc(h.problem)}</small>`;
+    const fix = h && (h.reconnect || h.warn) ? `<a href="/auth/start" style="color:var(--acc);font-size:12px">Reconnect</a> ` : "";
+    const pic = h?.picture || x.picture;
+    return `<div class="prod" style="cursor:default;align-items:flex-start">${pic ? `<img src="${esc(pic)}" alt="">` : ""}
+    <div style="min-width:0"><b>@${esc(x.username)}</b><small>${esc(x.page)}</small>${st}
+    <div>${fix}<a href="#" style="color:var(--acc);font-size:12px" onclick="testIG('${esc(x.id)}');return false">Test connection</a></div></div>
+    <button class="danger" style="margin-left:auto" title="Disconnect" onclick="disconnect('${esc(x.id)}')">✕</button></div>`;
+  }).join("") || `<p class="muted">None connected yet.</p>`;
+  renderClips();
+}
+async function saveApp() {
+  $("appStatus").textContent = "checking with Meta…";
+  try { await api("/api/igapp", { app_id: $("appId").value, app_secret: $("appSecret").value, config_id: $("configId").value });
+        $("appSecret").value = ""; await refresh(); }
+  catch (e) { $("appStatus").textContent = ""; toast(e.message); }
+}
+function openSetup() { if (S.ig.app_id && !$("appId").value) $("appId").value = S.ig.app_id; $("setup").showModal(); }
+async function copyRedirect(btn) {
+  try { await navigator.clipboard.writeText(S.ig.redirect); btn.textContent = "Copied ✓"; setTimeout(() => btn.textContent = "Copy", 2000); }
+  catch { toast("Copy failed: select the address and press Ctrl+C"); }
+}
+const tested = new Set();
+async function testIG(id) {  // read-only: profile, publishing limit, token expiry; posts nothing
+  tested.add(id);
+  try { await api("/api/igtest", { id }); refresh(); } catch (e) { toast(e.message); }
+}
+async function checkKaggle() { try { await api("/api/kagglecheck"); lastKag = ""; refresh(); } catch (e) { toast(e.message); } }
+async function disconnect(id) {
+  if (!confirm("Disconnect this Instagram account? Its products stop posting until you connect it again.")) return;
+  try { await api("/api/igdisconnect", { id }); await refresh(); if (cur) select(cur); } catch (e) { toast(e.message); }
+}
+
+function select(name) {
+  cur = name; photo = null; filter = "all"; lastGrid = "";
+  const p = S.products.find(x => x.name === name), a = p?.account || {};
+  $("edTitle").textContent = name || "New product";
+  $("name").value = name || ""; $("name").disabled = !!name;
+  $("notes").value = p?.notes || "";
+  const accs = S.ig.accounts.map(x => [x.id, `@${x.username} (${x.page})`]);
+  if (a.ig_user_id && !accs.some(x => x[0] === a.ig_user_id)) accs.push([a.ig_user_id, `${a.ig_user_id} (not connected)`]);
+  $("igId").innerHTML = `<option value="">— no account (don't post) —</option>` +
+    accs.map(([id, label]) => `<option value="${esc(id)}">${esc(label)}</option>`).join("");
+  $("igId").value = a.ig_user_id || "";
+  $("times").value = (a.post_times || []).join(", ");
+  $("perDay").value = a.max_posts_per_day || "";
+  $("suffix").value = (a.caption_suffix || "").replace(/\n/g, "\\n");
+  $("drop").innerHTML = p?.photo ? `<img src="${file(p.photo)}" alt="product photo">` : "Drop the product photo here<br>or click (JPG / PNG)";
+  refresh();
+}
+
+function setPhoto(f) {
+  if (!f || !/^image\/(jpeg|png)$/.test(f.type)) return toast("Photo must be a JPG or PNG");
+  photo = f;
+  $("drop").innerHTML = `<img src="${URL.createObjectURL(f)}" alt="product photo">`;
+}
+$("drop").onclick = () => $("file").click();
+$("drop").onkeydown = e => (e.key === "Enter" || e.key === " ") && $("file").click();
+$("file").onchange = e => setPhoto(e.target.files[0]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); setPhoto(e.dataTransfer.files[0]); };
+
+async function save() {
+  const name = $("name").value.trim().toLowerCase();
+  await api("/api/product", { name, notes: $("notes").value, account: {
+    ig_user_id: $("igId").value, post_times: $("times").value, max_posts_per_day: +$("perDay").value || 0,
+    caption_suffix: $("suffix").value.replace(/\\n/g, "\n") } });
+  if (photo) { await api("/api/photo?product=" + encodeURIComponent(name), photo, true); photo = null; }
+  cur = name;
+  await refresh();
+  if (!S.products.find(p => p.name === name)?.photo) throw new Error("Add a product photo first");
+  return name;
+}
+async function saveOnly() { try { select(await save()); } catch (e) { toast(e.message); } }
+async function auto(cmd = "auto") {
+  try { const name = await save(); await api("/api/run", { cmd, product: name, n: +$("n").value || 10 }); select(name); }
+  catch (e) { toast(e.message); }
+}
+async function run(cmd) { try { await api("/api/run", { cmd }); refresh(); } catch (e) { toast(e.message); } }
+async function resumeKaggle() {
+  if (!confirm("Only resume if kaggle.com → Settings → Quotas shows GPU hours left. Resume rendering now?")) return;
+  try { await api("/api/resume"); refresh(); } catch (e) { toast(e.message); }
+}
+let lastClaude = "", editingClaude = false;
+function claudeForm(title) {
+  return `<label>${title}<input id="claudeKey" type="password" autocomplete="off" placeholder="paste any API key"></label>
+    <div class="btns" style="margin-top:6px"><button onclick="saveClaude()">Save key</button>
+    ${S.claude.set ? `<button class="danger" onclick="saveClaude(true)">Remove</button>` : ""}</div>
+    <small class="muted">The provider is detected from the key: Claude, NVIDIA (Kimi), OpenAI, Gemini, OpenRouter, Groq, xAI.
+    Other model: key, space, model name. Any other API: base URL, key, model. Stored only on this PC.</small>`;
+}
+function editClaude() { editingClaude = true; $("claudeBox").innerHTML = claudeForm("New AI API key"); $("claudeKey").focus(); }
+async function saveClaude(remove) {
+  const key = remove ? "" : $("claudeKey").value.trim();
+  if (!remove && !key) return toast("Paste your API key first");
+  try { await api("/api/claudekey", { key }); editingClaude = false; lastClaude = ""; refresh(); } catch (e) { toast(e.message); }
+}
+let lastKag = "", editingKag = false;
+function editKaggle() {
+  editingKag = true;
+  $("kaggleBox").innerHTML = `<label>Kaggle username<input id="kag" value="${esc(S.config.kaggle_username)}"></label><button style="margin-top:6px" onclick="saveKaggle()">Save</button>`;
+  $("kag").focus();
+}
+async function saveKaggle() {
+  const v = $("kag").value.trim();
+  if (!v) return toast("Enter your Kaggle username");
+  try { await api("/api/config", { kaggle_username: v }); editingKag = false; lastKag = ""; refresh(); } catch (e) { toast(e.message); }
+}
+
+function renderClips() {
+  const card = $("clipsCard");
+  card.hidden = !cur;
+  if (!cur) return;
+  const jobs = S.jobs.filter(j => j.product === cur && j.status !== "discarded");
+  const statuses = ["all", ...new Set(jobs.map(j => j.status))];
+  const html = jobs.filter(j => filter === "all" || j.status === filter).map(j => {
+    const media = j.video || j.raw;
+    const top = media ? `<video src="${file(media)}" controls loop muted playsinline preload="metadata"></video>`
+                      : `<div class="wait">${j.status === "rendering" ? "Rendering on Kaggle…<br><br>" : ""}${esc(j.prompt)}</div>`;
+    const b = [];
+    if (j.status === "ready") b.push(`<button onclick="job('${j.id}','save')">Save</button>`, `<button class="primary" onclick="job('${j.id}','post')">Post now</button>`);
+    if (j.status === "review") b.push(`<button class="primary" onclick="job('${j.id}','approve')">Approve</button>`, `<button onclick="job('${j.id}','reject')">Not approved</button>`);
+    if (j.status === "rejected") b.push(`<button onclick="job('${j.id}','approve')">Approve</button>`);
+    if (["planned", "review", "ready", "rejected", "failed"].includes(j.status)) b.push(`<button class="danger" onclick="job('${j.id}','discard')">Discard</button>`);
+    if (j.status === "planned") b.unshift(`<button onclick="job('${j.id}','save')">Save</button>`);
+    const edit = ["planned", "review", "ready", "rejected"].includes(j.status);
+    return `<div class="clip" data-id="${j.id}">${top}<div class="body">
+      <span class="badge s-${j.status}">${j.status}</span>
+      ${j.note ? `<div class="note">${esc(j.note)}</div>` : ""}
+      ${edit ? `<label>Hook<input class="hook" value="${esc(j.hook)}"></label><label>Caption<textarea class="cap" rows="4">${esc(j.caption)}</textarea></label>`
+             : `<div><b>${esc(j.hook)}</b></div><div class="note">${esc(j.caption)}</div>`}
+      ${j.media_id ? `<div class="note">Instagram media ${esc(j.media_id)} · ${esc(j.posted_at)}</div>` : ""}
+      <div class="btns">${b.join("")}</div></div></div>`;
+  }).join("") || `<p class="muted">No clips yet. Click "Auto-generate videos from photo".</p>`;
+  const tabs = statuses.map(s => `<button class="${s === filter ? "on" : ""}" onclick="filter='${s}';lastGrid='';renderClips()">${s}</button>`).join("");
+  if ($("grid").contains(document.activeElement) || html === lastGrid) return;  // don't wipe what you are typing
+  lastGrid = html; $("tabs").innerHTML = tabs; $("grid").innerHTML = html;
+}
+
+async function job(id, action) {
+  const el = document.querySelector(`.clip[data-id="${id}"]`);
+  const body = { id, action };
+  if (el.querySelector(".hook")) { body.hook = el.querySelector(".hook").value; body.caption = el.querySelector(".cap").value; }
+  if (action === "post" && !confirm("Post this Reel to Instagram now?")) return;
+  el.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { await api("/api/job", body); document.activeElement.blur(); lastGrid = ""; await refresh(); }
+  catch (e) { toast(e.message); el.querySelectorAll("button").forEach(b => b.disabled = false); }
+}
+
+refresh().then(() => S && S.products[0] && select(S.products[0].name));
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "kaggle_username": "notninorz",
+  "seconds": 5,
+  "quota_hours": 30,
+  "quota_reset_day": "sat",
+  "quota_reset_hour_utc": 0,
+  "gpu_auto": true,
+  "first_run_clips": 5,
+  "max_clips_per_run": 150
+}

@@ -1,0 +1,15 @@
+# private: keys, tokens, your data
+secrets.json
+state.db
+app.log
+render.lock
+products/
+music/
+# generated
+out/
+ready/
+dataset/
+*.exe
+# not part of the app
+download/
+legacy-python/
